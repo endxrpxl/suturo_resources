@@ -90,19 +90,29 @@ def test_query_surface_of_most_similar_obj():
     lettuce = world.get_semantic_annotation_by_name("lettuce")
 
     # choosing the correct table
-    assert query_surface_of_most_similar_obj(banana, [table1, table2, table3]) == table1
-    assert query_surface_of_most_similar_obj(carrot, [table1, table2, table3]) == table2
+    surface, _ = query_surface_of_most_similar_obj(banana, [table1, table2, table3])
+    assert surface == table1
+    surface, _ = query_surface_of_most_similar_obj(carrot, [table1, table2, table3])
+    assert surface == table2
     # choosing the empty table
-    assert query_surface_of_most_similar_obj(lettuce, [table1, table3]) == table3
-    assert query_surface_of_most_similar_obj(table1, [table1, table2, table3]) == table3
+    surface, _ = query_surface_of_most_similar_obj(lettuce, [table1, table3])
+    assert surface == table3
+    surface, _ = query_surface_of_most_similar_obj(table1, [table1, table2, table3])
+    assert surface == table3
     # trying with a new threshold
-    assert query_surface_of_most_similar_obj(orange, [table2, table3], 2) == table2
+    surface, _ = query_surface_of_most_similar_obj(orange, [table2, table3], 2)
+    assert surface == table2
     # returning None if there is no empty table or no tables
-    assert query_surface_of_most_similar_obj(apple, [table2]) == None
-    assert query_surface_of_most_similar_obj(orange, []) == None
+    surface, _ = query_surface_of_most_similar_obj(apple, [table2])
+    assert surface == None
+    surface, _ = query_surface_of_most_similar_obj(orange, [])
+    assert surface == None
     # trying with 2 empty tables
-    assert query_surface_of_most_similar_obj(apple, [table2, table3, table4]) == table3
-    assert query_surface_of_most_similar_obj(apple, [table2, table4, table3]) == table4
+    surface, _ = query_surface_of_most_similar_obj(apple, [table2, table3, table4])
+    assert surface == table3
+    surface, _ = query_surface_of_most_similar_obj(apple, [table2, table4, table3])
+    assert surface == table4
+
 
 def test_query_body_by_color():
     """
@@ -124,6 +134,7 @@ def test_query_body_by_color():
     assert query_annotations_by_color(Color.ORANGE(), [apple, orange]) == [orange]
     assert query_annotations_by_color(Color.BLUE(), [apple, orange,carrot]) == []
     assert query_annotations_by_color(Color.ORANGE(), (query_semantic_annotations_on_surfaces([table1, table2], world).tolist())) == [orange, carrot]
+
 
 def test_query_class_by_label():
     """

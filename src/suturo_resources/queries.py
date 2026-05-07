@@ -1,5 +1,5 @@
 import math
-from typing import List, Union, Optional
+from typing import List, Union, Optional, Tuple
 from krrood.entity_query_language.factories import variable_from, entity, flat_variable, in_, the, contains, variable, \
     an
 from krrood.entity_query_language.query.query import Entity
@@ -72,7 +72,7 @@ def query_surface_of_most_similar_obj(
     object_of_interest: SemanticAnnotation,
     supporting_surfaces: List[HasSupportingSurface],
     threshold: int = 1,
-) -> Optional[HasSupportingSurface]:
+) -> Tuple[Optional[HasSupportingSurface], str]:
     """
     Finds the most similar object to a given semantic annotation among a list of tables
     based on the inheritance path length. If the similarity does not meet the provided
@@ -83,11 +83,17 @@ def query_surface_of_most_similar_obj(
     :param supporting_surfaces: A list of supporting surfaces semantic annotations to search on top of them for similar objects to the object_of_interest.
     :param threshold: The maximum acceptable inheritance path length to classify objects
                       as similar. Defaults to 1.
-    :return: The semantic annotation of the most appropriate surface based on similarity
-             metrics or the non-supporting table when no viable candidate is found, or None if there are no supporting surfaces.
+    :return: A tuple containing the semantic annotation of the most appropriate surface based on similarity
+             metrics or the non-supporting table when no viable candidate is found, or None if there are no supporting surfaces,
+             and a string explaining the reasoning for the selection.
     """
+    reasoning_parts = []
+
     if not supporting_surfaces:
-        return None
+        reasoning = "No supporting surfaces provided."
+        return None, reasoning
+
+    reasoning_parts.append(f"Searching for the most similar object to {type(object_of_interest).__name__} among objects on {len(supporting_surfaces)} supporting surfaces.")
 
     # Find the surface that is not supporting anything
     non_supporting_table = None
@@ -96,10 +102,17 @@ def query_surface_of_most_similar_obj(
             non_supporting_table = supporting_surface
             break
 
+    if non_supporting_table:
+        reasoning_parts.append(f"Identified a non-supporting surface: {type(non_supporting_table).__name__}.")
+    else:
+        reasoning_parts.append("No non-supporting surface found.")
+
     # Query annotations on the surfaces of the tables
     objects = query_semantic_annotations_on_surfaces(
         supporting_surfaces, object_of_interest._world
     ).tolist()
+
+    reasoning_parts.append(f"Found {len(objects)} objects on the supporting surfaces.")
 
     best_distance = math.inf
     most_similar = None
@@ -115,14 +128,32 @@ def query_surface_of_most_similar_obj(
                 most_similar = obj
             break  # Once a match is found, no need to check further classes for this object
 
+    if most_similar is not None:
+        reasoning_parts.append(f"The most similar object found is {type(most_similar).__name__} with an inheritance distance of {best_distance}.")
+    else:
+        reasoning_parts.append("No similar objects found.")
+
     # Apply threshold to determine if the match is acceptable
     if best_distance > threshold or most_similar is None:
-        return non_supporting_table
+        result = non_supporting_table
+        if most_similar is None:
+            reasoning_parts.append(f"No similar object found. Selecting the non-supporting surface.")
+        else:
+            reasoning_parts.append(f"The best inheritance distance {best_distance} exceeds the threshold {threshold}. Selecting the non-supporting surface.")
+    else:
+        # Find the table supporting the most similar object
+        for supporting_surface in supporting_surfaces:
+            if is_supported_by(most_similar.bodies[0], supporting_surface.bodies[0]):
+                result = supporting_surface
+                reasoning_parts.append(f"The inheritance distance {best_distance} is within the threshold {threshold}. Selecting the surface supporting the most similar object: {type(result).__name__}.")
+                break
+        else:
+            result = non_supporting_table
+            reasoning_parts.append("Could not find the supporting surface for the most similar object. Selecting the non-supporting surface.")
 
-    # Find the table supporting the most similar object
-    for supporting_surface in supporting_surfaces:
-        if is_supported_by(most_similar.bodies[0], supporting_surface.bodies[0]):
-            return supporting_surface
+    reasoning = " ".join(reasoning_parts)
+    return result, reasoning
+
 
 def query_annotations_by_color(color: Color, objects: list[SemanticAnnotation]) -> List[SemanticAnnotation]:
     """
