@@ -1,7 +1,15 @@
 import math
 from typing import List, Union, Optional, Tuple
-from krrood.entity_query_language.factories import variable_from, entity, flat_variable, in_, the, contains, variable, \
-    an
+from krrood.entity_query_language.factories import (
+    variable_from,
+    entity,
+    flat_variable,
+    in_,
+    the,
+    contains,
+    variable,
+    an,
+)
 from krrood.entity_query_language.query.query import Entity
 from krrood.entity_query_language.predicate import symbolic_function
 from krrood.utils import inheritance_path_length, recursive_subclasses
@@ -10,7 +18,11 @@ from semantic_digital_twin.reasoning.predicates import (
     compute_euclidean_distance_2d,
     is_supporting,
 )
-from semantic_digital_twin.semantic_annotations.mixins import HasSupportingSurface, IsPerceivable, HasRootBody
+from semantic_digital_twin.semantic_annotations.mixins import (
+    HasSupportingSurface,
+    IsPerceivable,
+    HasRootBody,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Color
 
@@ -38,8 +50,9 @@ def query_semantic_annotations_on_surfaces(
         )
     )
     return entity(
-            semantic_annotation := variable(HasRootBody, domain=world.semantic_annotations)
-        ).where(semantic_annotation.root == body)
+        semantic_annotation := variable(HasRootBody, domain=world.semantic_annotations)
+    ).where(semantic_annotation.root == body)
+
 
 def query_get_next_object_euclidean_x_y(
     main_body: Body,
@@ -93,9 +106,14 @@ def query_surface_of_most_similar_obj(
         reasoning = "No supporting surfaces provided."
         return None, reasoning
 
-    reasoning_parts.append(f"Searching for the most similar object to {type(object_of_interest).__name__} among objects on {len(supporting_surfaces)} supporting surfaces.")
+    reasoning_parts.append(
+        f"Searching for the most similar object to {object_of_interest.name} among objects on {len(supporting_surfaces)} supporting surfaces..."
+    )
 
     # Find the surface that is not supporting anything
+    reasoning_parts.append(
+        "Checking for non-supporting surfaces among the provided supporting surfaces..."
+    )
     non_supporting_table = None
     for supporting_surface in supporting_surfaces:
         if not is_supporting(supporting_surface.bodies[0]):
@@ -103,33 +121,58 @@ def query_surface_of_most_similar_obj(
             break
 
     if non_supporting_table:
-        reasoning_parts.append(f"Identified a non-supporting surface: {type(non_supporting_table).__name__}.")
+        reasoning_parts.append(
+            f"Identified a non-supporting surface: {non_supporting_table.name}."
+        )
     else:
         reasoning_parts.append("No non-supporting surface found.")
 
+    reasoning_parts.append(f"Querying all objects on the supporting surfaces...")
     # Query annotations on the surfaces of the tables
     objects = query_semantic_annotations_on_surfaces(
         supporting_surfaces, object_of_interest._world
     ).tolist()
 
-    reasoning_parts.append(f"Found {len(objects)} objects on the supporting surfaces.")
+    object_names = [x.name for x in objects]
+    reasoning_parts.append(
+        f"Found {len(objects)} objects on all supporting surfaces. {object_names}"
+    )
 
     best_distance = math.inf
     most_similar = None
 
+    reasoning_parts.append(
+        f"Searching the most similar object based on inheritance distance..."
+    )
     # Iterate over each object to find the most similar based on inheritance path length
     for obj in objects:
+        reasoning_parts.append(
+            f"Checking minimal inheritance distance for object {obj.name}..."
+        )
         for cls in type(obj).__mro__:
+            reasoning_parts.append(
+                f"Checking inheritance distance for class {cls.__name__}..."
+            )
             dist = inheritance_path_length(type(object_of_interest), cls)
             if dist is None:
+                reasoning_parts.append("No inheritance distance found.")
                 continue
             if dist < best_distance:
                 best_distance = dist
                 most_similar = obj
+                reasoning_parts.append(
+                    f"New minimal inheritance distance is {dist}. New most similar object is {most_similar.name}."
+                )
+            else:
+                reasoning_parts.append(
+                    f"Inheritance distance {dist} is not better than current best distance {best_distance}."
+                )
             break  # Once a match is found, no need to check further classes for this object
 
     if most_similar is not None:
-        reasoning_parts.append(f"The most similar object found is {type(most_similar).__name__} with an inheritance distance of {best_distance}.")
+        reasoning_parts.append(
+            f"The most similar object found is {most_similar.name} with an inheritance distance of {best_distance}."
+        )
     else:
         reasoning_parts.append("No similar objects found.")
 
@@ -137,25 +180,35 @@ def query_surface_of_most_similar_obj(
     if best_distance > threshold or most_similar is None:
         result = non_supporting_table
         if most_similar is None:
-            reasoning_parts.append(f"No similar object found. Selecting the non-supporting surface.")
+            reasoning_parts.append(
+                f"No similar object found. Selecting the non-supporting surface."
+            )
         else:
-            reasoning_parts.append(f"The best inheritance distance {best_distance} exceeds the threshold {threshold}. Selecting the non-supporting surface.")
+            reasoning_parts.append(
+                f"The best inheritance distance {best_distance} exceeds the threshold {threshold}. Selecting the non-supporting surface."
+            )
     else:
         # Find the table supporting the most similar object
         for supporting_surface in supporting_surfaces:
             if is_supported_by(most_similar.bodies[0], supporting_surface.bodies[0]):
                 result = supporting_surface
-                reasoning_parts.append(f"The inheritance distance {best_distance} is within the threshold {threshold}. Selecting the surface supporting the most similar object: {type(result).__name__}.")
+                reasoning_parts.append(
+                    f"The inheritance distance {best_distance} is within the threshold {threshold}. Selecting the surface supporting the most similar object: {result.name}."
+                )
                 break
         else:
             result = non_supporting_table
-            reasoning_parts.append("Could not find the supporting surface for the most similar object. Selecting the non-supporting surface.")
+            reasoning_parts.append(
+                "Could not find the supporting surface for the most similar object. Selecting the non-supporting surface."
+            )
 
-    reasoning = " ".join(reasoning_parts)
+    reasoning = "\n".join(reasoning_parts)
     return result, reasoning
 
 
-def query_annotations_by_color(color: Color, objects: list[SemanticAnnotation]) -> List[SemanticAnnotation]:
+def query_annotations_by_color(
+    color: Color, objects: list[SemanticAnnotation]
+) -> List[SemanticAnnotation]:
     """
     Queries and retrieves a list of annotations from another one that match
     the specified color based on their visual properties.
@@ -181,9 +234,15 @@ def query_annotations_by_color(color: Color, objects: list[SemanticAnnotation]) 
     filtered_annotations = []
     for body in filtered_bodies:
         world = body._world
-        filtered_annotations.extend(an(entity(
-            semantic_annotation := variable(HasRootBody, domain=world.semantic_annotations)
-        ).where(semantic_annotation.root == body)).tolist())
+        filtered_annotations.extend(
+            an(
+                entity(
+                    semantic_annotation := variable(
+                        HasRootBody, domain=world.semantic_annotations
+                    )
+                ).where(semantic_annotation.root == body)
+            ).tolist()
+        )
     return filtered_annotations
 
 
@@ -208,7 +267,9 @@ def query_class_by_label(label: str) -> Optional[type]:
     return None if matching_class.tolist() == [] else matching_class.first()
 
 
-def query_sort_by_size(annotations: List[HasRootBody], order: Optional[bool]=True) -> List[SemanticAnnotation]:
+def query_sort_by_size(
+    annotations: List[HasRootBody], order: Optional[bool] = True
+) -> List[SemanticAnnotation]:
     """
     Sorts a list of SemanticAnnotations by volume in descending order (largest to smallest).
     Volume is calculated by multiplying the scale dimensions (x * y * z) of the object's shape.
@@ -228,7 +289,10 @@ def query_sort_by_size(annotations: List[HasRootBody], order: Optional[bool]=Tru
 
         # Get shapes from collision if available, otherwise from visual
         if body.collision is not None:
-            return body.collision.scale.x * body.collision.scale.y * body.collision.scale.z
+            return (
+                body.collision.scale.x * body.collision.scale.y * body.collision.scale.z
+            )
         else:
             return 0.0
+
     return sorted(newList, key=get_volume, reverse=order)
